@@ -1,0 +1,6 @@
+-- RMAN Incremental Level 1 Backup (Daily Differential)
+RUN {
+    ALLOCATE CHANNEL ch1 DEVICE TYPE DISK FORMAT '/opt/oracle/backup/rman_L1_%d_%T_%s_%p.bkp';
+    BACKUP INCREMENTAL LEVEL 1 DATABASE PLUS ARCHIVELOG DELETE INPUT;
+    RELEASE CHANNEL ch1;
+}

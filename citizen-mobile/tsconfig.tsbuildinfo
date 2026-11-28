@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/components/evidenceuploader.tsx","./src/components/locationpicker.tsx","./src/components/reportform.tsx","./src/components/safetyguide.tsx","./src/components/trackincident.tsx","./src/constants/catalogs.ts","./src/services/api.ts","./src/services/offlinestorage.ts","./src/types/incident.ts"],"version":"5.9.3"}

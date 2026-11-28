@@ -1,0 +1,131 @@
+services:
+  oracle-db:
+    image: gvenzl/oracle-free:23-full
+    container_name: sentinel-oracle-db
+    restart: unless-stopped
+    environment:
+      ORACLE_PASSWORD: ${ORACLE_PASSWORD:-Oracle2026!}
+      SENTINEL_DB_PASSWORD: ${SENTINEL_DB_PASSWORD:-SENTINELPOL}
+      TZ: America/Lima
+    ports:
+      - "1521:1521"
+    volumes:
+      - oracle_data:/opt/oracle/oradata
+      - ./infra/oracle/init:/container-entrypoint-initdb.d:ro
+      - ./infra/oracle/scripts:/opt/sentinel/init-sql:ro
+      - ./infra/oracle/backup:/opt/oracle/backup
+    networks:
+      - sentinel-net
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 15s
+      timeout: 10s
+      retries: 24
+      start_period: 60s
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: sentinel-minio
+    restart: unless-stopped
+    user: "0:0"
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-sentinelminio}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-SentinelMinio2026!}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    networks:
+      - sentinel-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: sentinel-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    networks:
+      - sentinel-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  sentinel-api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: sentinel-api
+    restart: unless-stopped
+    environment:
+      PORT: ${PORT:-3000}
+      ORACLE_USER: ${SENTINEL_DB_USER:-sentinel_admin}
+      ORACLE_PASSWORD: ${SENTINEL_DB_PASSWORD:-SENTINELPOL}
+      ORACLE_CONNECT_STRING: ${ORACLE_CONNECT_STRING:-oracle-db:1521/FREEPDB1}
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: 9000
+      MINIO_USE_SSL: "false"
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-sentinelminio}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-SentinelMinio2026!}
+      MINIO_BUCKET: ${MINIO_BUCKET:-sentinel-evidence}
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      JWT_SECRET: ${JWT_SECRET:-SentinelPolJwtSecretKey2026UNMSM_FISI!}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-12h}
+      NODE_ENV: production
+    ports:
+      - "3000:3000"
+    depends_on:
+      oracle-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    networks:
+      - sentinel-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/v1/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  precinct-web:
+    build:
+      context: ./precinct-web
+      dockerfile: Dockerfile
+    container_name: sentinel-precinct-web
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    depends_on:
+      sentinel-api:
+        condition: service_started
+    networks:
+      - sentinel-net
+
+  citizen-mobile:
+    build:
+      context: ./citizen-mobile
+      dockerfile: Dockerfile
+    container_name: sentinel-citizen-mobile
+    restart: unless-stopped
+    ports:
+      - "8081:80"
+    depends_on:
+      sentinel-api:
+        condition: service_started
+    networks:
+      - sentinel-net
+
+volumes:
+  oracle_data:
+  minio_data:
+
+networks:
+  sentinel-net:
+    driver: bridge

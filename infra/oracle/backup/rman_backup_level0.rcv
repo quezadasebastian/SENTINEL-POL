@@ -1,0 +1,9 @@
+-- RMAN Incremental Level 0 Backup (Weekly Full Baseline)
+RUN {
+    ALLOCATE CHANNEL ch1 DEVICE TYPE DISK FORMAT '/opt/oracle/backup/rman_L0_%d_%T_%s_%p.bkp';
+    BACKUP INCREMENTAL LEVEL 0 DATABASE PLUS ARCHIVELOG DELETE INPUT;
+    BACKUP CURRENT CONTROLFILE FORMAT '/opt/oracle/backup/ctrl_L0_%T_%s.bkp';
+    RELEASE CHANNEL ch1;
+}
+CROSSCHECK BACKUP;
+DELETE NOPROMPT OBSOLETE;
